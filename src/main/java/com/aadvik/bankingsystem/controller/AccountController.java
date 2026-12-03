@@ -1,7 +1,6 @@
 package com.aadvik.bankingsystem.controller;
 import java.util.List;
 import java.util.Optional;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,23 +12,27 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
 import com.aadvik.bankingsystem.entity.Account;
 import com.aadvik.bankingsystem.repository.AccountRepository;
 
-@RestController
-@RequestMapping("/accounts")
+@RestController             //it answers requests in the form of data in JSON form
+@RequestMapping("/accounts")//it decides which URLs reach this particular class, it begins with "/accounts"
 
-public class AccountController {
+public class AccountController { //class name
 
     private final AccountRepository repository;
+    //private - only AccountController can access it
+    //final - assigned only once, cannot point to a different object
+    //field type:AccountRepository
+    //field name:repository
 
-    public AccountController(AccountRepository repository) {
-        this.repository = repository;
+    public AccountController(AccountRepository repository) { 
+    	//constructor; same name as class no return type, 1 parameter
+    	//Spring calls this and passes the repository in constructor injection
+        this.repository = repository; //field=parameter
     }
     
     
-
     @PostMapping
     public Account create(@RequestBody Account account) {
         return repository.save(account);
@@ -49,19 +52,29 @@ public class AccountController {
         return ResponseEntity.ok(found.get());
     }
     
-    @PutMapping("/{id}/deposit")
-    
+    @PutMapping("/{id}/deposit") //it handles PUT requests to /accounts/{id}/deposit and runs this method
+    //PUT is used because we are updating an already existing account
     
     public ResponseEntity<?> deposit(@PathVariable Long id, @RequestParam double amount) {
+    	//ResponseEntity lets us control the status and body
+    	//the question mark is there because the body changes
+    	//it can return account object on success; or a string message on error
     	
-    	if (amount <= 0) {
+    	//@PathVariable = identifies which resource (part of which path)
+    	//@RequestParam = gives extra input after the "?"
+    	
+    	//fail fast: validate input before hitting the database
+    	if (amount <= 0) { //checks if amount is +ve; if it is 0 or -ve it returns a 400 error (bad request)
             return ResponseEntity.badRequest().body("Amount must be positive");
         }
     	
-    	Optional<Account> found = repository.findById(id);
+    	Optional<Account> found = repository.findById(id); 
+    	//findByID returns an <Optional>, either holds the account or empty, but never null
+    	
     	if (found.isEmpty()) {
     	    return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Account not found");
     	}
+    	//it will return 404 error if account is not found
     	
     	Account account = found.get();
         account.setBalance(account.getBalance()+amount);
