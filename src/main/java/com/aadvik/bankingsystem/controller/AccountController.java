@@ -33,8 +33,8 @@ public class AccountController { //class name
     
     
     @PostMapping
-    public Account create(@RequestBody Account account) {
-        return repository.save(account);
+    public ResponseEntity<Account> create(@RequestBody Account account) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(repository.save(account));
     }
 
     @GetMapping
