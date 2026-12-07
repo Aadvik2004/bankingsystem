@@ -7,7 +7,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -15,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.aadvik.bankingsystem.entity.Account;
 import com.aadvik.bankingsystem.repository.AccountRepository;
 
-@RestController             //it answers requests in the form of data in JSON form
+@RestController  //it answers requests in the form of data in JSON form for objects; plain text for Strings
 @RequestMapping("/accounts")//it decides which URLs reach this particular class, it begins with "/accounts"
 
 public class AccountController { //class name
@@ -43,18 +42,27 @@ public class AccountController { //class name
         return repository.findAll();
     }
     
-    @GetMapping("/{id}")
-    public ResponseEntity<?> getById(@PathVariable Long id) {
+    
+    @GetMapping("/{id}") //GET is used here because we are reading an account's details without changing it
+    
+    public ResponseEntity<?> getById(@PathVariable Long id) { //it handles GET requests to /accounts/{id}
+    	//ResponseEntity lets us control the status and body
+    	//the question mark is there because the body changes
+
         Optional<Account> found = repository.findById(id);
-        if (found.isEmpty()) {
+        //findById returns Optional<Account> either the account or an empty box
+        
+        if (found.isEmpty()) { //controller code checks if it is empty or contains the account
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Account not found");
+            //returns a 404 error if the account is not found
         }
-        return ResponseEntity.ok(found.get());
+        return ResponseEntity.ok(found.get()); 
+        //returns a 200 with the Account object as JSON if account is found
     }
     
-    @PutMapping("/{id}/deposit") //it handles PUT requests to /accounts/{id}/deposit and runs this method
-    //PUT is used because we are updating an already existing account
     
+    @PostMapping("/{id}/deposit") //POST because deposit is not idempotent; sending twice adds amount twice
+
     public ResponseEntity<?> deposit(@PathVariable Long id, @RequestParam double amount) {
     	//ResponseEntity lets us control the status and body
     	//the question mark is there because the body changes
@@ -69,7 +77,7 @@ public class AccountController { //class name
         }
     	
     	Optional<Account> found = repository.findById(id); 
-    	//findByID returns an <Optional>, either holds the account or empty, but never null
+    	//findById returns an Optional<Account>, either holds the account or empty, but never null
     	
     	if (found.isEmpty()) {
     	    return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Account not found");
@@ -80,10 +88,11 @@ public class AccountController { //class name
         account.setBalance(account.getBalance()+amount);
         
         return ResponseEntity.ok(repository.save(account));
+        //returns the saved account, that goes into the 200 body
         
     }
     
-    @PutMapping("/{id}/withdraw")
+    @PostMapping("/{id}/withdraw")
     public ResponseEntity<?> withdraw(@PathVariable Long id, @RequestParam double amount) {
     	
     	if (amount <= 0) {
@@ -107,11 +116,15 @@ public class AccountController { //class name
     }
     
     @Transactional
-    @PutMapping("/transfer")
+    @PostMapping("/transfer")
     public ResponseEntity<?> transfer(@RequestParam Long fromId, @RequestParam Long toId, @RequestParam double amount) {
     	
     	if (amount <= 0) {
             return ResponseEntity.badRequest().body("Amount must be positive");      
+    	}
+    	
+    	if (fromId.equals(toId)) {
+    	    return ResponseEntity.badRequest().body("Cannot transfer to the same account");
     	}
     	
     	Optional<Account> foundSender = repository.findById(fromId);
@@ -136,7 +149,7 @@ public class AccountController { //class name
         repository.save(sender);
         repository.save(receiver);
 
-        return ResponseEntity.ok("Transfer successful");    
+        return ResponseEntity.ok("Transfer successful");
         
     }
 }
