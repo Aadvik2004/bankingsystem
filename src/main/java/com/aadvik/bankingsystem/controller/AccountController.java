@@ -1,5 +1,7 @@
 package com.aadvik.bankingsystem.controller;
 
+import com.aadvik.bankingsystem.entity.BankTransaction;
+
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -49,5 +51,10 @@ public class AccountController {
     public String transfer(@RequestParam Long fromId, @RequestParam Long toId, @RequestParam BigDecimal amount) {
         service.transfer(fromId, toId, amount);
         return "Transfer successful";
+    }
+    
+    @GetMapping("/{id}/transactions")
+    public List<BankTransaction> getHistory(@PathVariable Long id) {
+        return service.getHistory(id);
     }
 }

@@ -7,16 +7,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.aadvik.bankingsystem.entity.Account;
+import com.aadvik.bankingsystem.entity.BankTransaction;
+import com.aadvik.bankingsystem.entity.TransactionType;
 import com.aadvik.bankingsystem.exception.AccountNotFoundException;
 import com.aadvik.bankingsystem.repository.AccountRepository;
+import com.aadvik.bankingsystem.repository.BankTransactionRepository;
 
 @Service
 public class AccountService {
 
     private final AccountRepository repository;
+    private final BankTransactionRepository transactionRepository;
 
-    public AccountService(AccountRepository repository) {
+    public AccountService(AccountRepository repository, BankTransactionRepository transactionRepository) {
         this.repository = repository;
+        this.transactionRepository = transactionRepository;
     }
 
     public Account create(Account account) {
@@ -32,12 +37,19 @@ public class AccountService {
                 .orElseThrow(() -> new AccountNotFoundException("Account not found: " + id));
     }
 
+    public List<BankTransaction> getHistory(Long id) {
+        getById(id);
+        return transactionRepository.findByAccountIdOrderByIdDesc(id);
+    }
+
     @Transactional
     public Account deposit(Long id, BigDecimal amount) {
         checkAmount(amount);
         Account account = getById(id);
         account.setBalance(account.getBalance().add(amount));
-        return repository.save(account);
+        Account saved = repository.save(account);
+        record(saved, TransactionType.DEPOSIT, amount);
+        return saved;
     }
 
     @Transactional
@@ -46,7 +58,9 @@ public class AccountService {
         Account account = getById(id);
         checkBalance(account, amount);
         account.setBalance(account.getBalance().subtract(amount));
-        return repository.save(account);
+        Account saved = repository.save(account);
+        record(saved, TransactionType.WITHDRAW, amount);
+        return saved;
     }
 
     @Transactional
@@ -63,6 +77,13 @@ public class AccountService {
         receiver.setBalance(receiver.getBalance().add(amount));
         repository.save(sender);
         repository.save(receiver);
+        record(sender, TransactionType.TRANSFER_OUT, amount);
+        record(receiver, TransactionType.TRANSFER_IN, amount);
+    }
+
+    private void record(Account account, TransactionType type, BigDecimal amount) {
+        transactionRepository.save(
+                new BankTransaction(account.getId(), type, amount, account.getBalance()));
     }
 
     private void checkAmount(BigDecimal amount) {
