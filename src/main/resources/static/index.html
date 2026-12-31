@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banking System</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; background: #eef2f6; color: #1c2b3a; }
+  header { background: #12355b; color: white; padding: 18px 24px; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; font-size: 14px; color: #c9d8e8; }
+  main { max-width: 1050px; margin: 20px auto; padding: 0 16px; }
+  .card { background: white; border: 1px solid #d5dee7; border-radius: 8px; padding: 18px; margin-bottom: 16px; }
+  .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+  .balance { font-size: 32px; font-weight: 600; }
+  .forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+  .forms .card { margin: 0; }
+  h2 { margin: 0 0 12px; font-size: 17px; }
+  label { display: block; font-size: 14px; margin-bottom: 4px; }
+  input, select { width: 100%; padding: 9px; margin-bottom: 10px; border: 1px solid #a9b8c6; border-radius: 5px; font-size: 15px; background: white; }
+  .top select { width: 240px; margin: 0; }
+  button { padding: 9px 16px; border: 0; border-radius: 5px; background: #12355b; color: white; font-size: 15px; cursor: pointer; }
+  button:hover { background: #1c4f85; }
+  .danger { background: #a93226; }
+  .danger:hover { background: #c0392b; }
+  #message { min-height: 22px; margin: 14px 0; font-weight: 600; }
+  .ok { color: #1e7a45; }
+  .bad { color: #a93226; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { padding: 9px; text-align: left; border-bottom: 1px solid #e1e8ee; }
+  th { background: #f3f6f9; }
+  .number { text-align: right; }
+  tr.suspicious td { background: #fbe3e0; }
+  .tag { color: #a93226; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Banking System</h1>
+  <p>With AI-based suspicious transaction detection</p>
+</header>
+
+<main>
+  <div class="card top">
+    <div>
+      <label for="account">Account</label>
+      <select id="account"></select>
+    </div>
+    <div>
+      <div>Current balance</div>
+      <div class="balance" id="balance">-</div>
+    </div>
+  </div>
+
+  <div class="forms">
+    <form class="card" id="moneyForm">
+      <h2>Deposit or withdraw</h2>
+      <label for="amount">Amount (Rs.)</label>
+      <input id="amount" type="number" step="0.01" required>
+      <button type="submit" value="deposit">Deposit</button>
+      <button type="submit" value="withdraw">Withdraw</button>
+    </form>
+
+    <form class="card" id="transferForm">
+      <h2>Transfer</h2>
+      <label for="toAccount">To account</label>
+      <select id="toAccount"></select>
+      <label for="transferAmount">Amount (Rs.)</label>
+      <input id="transferAmount" type="number" step="0.01" required>
+      <button type="submit">Transfer</button>
+    </form>
+
+    <form class="card" id="createForm">
+      <h2>New account</h2>
+      <label for="holderName">Holder name</label>
+      <input id="holderName" required>
+      <label for="opening">Opening balance (Rs.)</label>
+      <input id="opening" type="number" step="0.01" min="0" value="0" required>
+      <button type="submit">Create account</button>
+    </form>
+  </div>
+
+  <div id="message" role="status"></div>
+
+  <div class="card">
+    <div class="top">
+      <h2>Transaction history</h2>
+      <button class="danger" id="check">Check suspicious transactions</button>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr><th>Id</th><th>Date and time</th><th>Type</th><th class="number">Amount</th><th class="number">Balance after</th><th>Result</th></tr>
+        </thead>
+        <tbody id="history"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script>
+  const get = id => document.getElementById(id);
+  const money = value => "Rs. " + Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  // Sends a request to the Spring Boot API
+  async function call(url, options) {
+    const response = await fetch(url, options);
+    const text = await response.text();
+    if (!response.ok) {
+      throw new Error(text);
+    }
+    return text.startsWith("{") || text.startsWith("[") ? JSON.parse(text) : text;
+  }
+
+  function show(text, good) {
+    get("message").textContent = text;
+    get("message").className = good ? "ok" : "bad";
+  }
+
+  // Runs an action and shows its error message if it fails
+  async function run(action) {
+    try {
+      await action();
+    } catch (error) {
+      show(error.message, false);
+    }
+  }
+
+  async function loadAccounts(selectedId) {
+    const accounts = await call("/accounts");
+    for (const id of ["account", "toAccount"]) {
+      const old = get(id).value;
+      get(id).replaceChildren(...accounts.map(a => new Option(a.id + " - " + a.holderName, a.id)));
+      if (old) {
+        get(id).value = old;
+      }
+    }
+    if (selectedId) {
+      get("account").value = selectedId;
+    }
+    await loadHistory();
+  }
+
+  async function loadHistory(suspicious) {
+    const id = get("account").value;
+    if (!id) {
+      return;
+    }
+    const account = await call("/accounts/" + id);
+    const history = await call("/accounts/" + id + "/transactions");
+    get("balance").textContent = money(account.balance);
+
+    const scores = new Map((suspicious || []).map(s => [s.transaction.id, s.score]));
+    get("history").replaceChildren(...history.map(t => {
+      const row = document.createElement("tr");
+      const flagged = scores.has(t.id);
+      const result = flagged ? "Suspicious (score " + scores.get(t.id).toFixed(3) + ")" : suspicious ? "Normal" : "";
+      const values = [t.id, t.createdAt.replace("T", " ").slice(0, 19), t.type, money(t.amount), money(t.balanceAfter), result];
+      values.forEach((value, i) => {
+        const cell = row.insertCell();
+        cell.textContent = value;
+        if (i === 3 || i === 4) {
+          cell.className = "number";
+        }
+        if (i === 5 && flagged) {
+          cell.className = "tag";
+        }
+      });
+      if (flagged) {
+        row.className = "suspicious";
+      }
+      return row;
+    }));
+    return history.length;
+  }
+
+  get("account").addEventListener("change", () => run(async () => {
+    show("", true);
+    await loadHistory();
+  }));
+
+  get("moneyForm").addEventListener("submit", event => {
+    event.preventDefault();
+    const type = event.submitter ? event.submitter.value : "deposit";
+    run(async () => {
+      await call("/accounts/" + get("account").value + "/" + type + "?amount=" + get("amount").value, { method: "POST" });
+      get("amount").value = "";
+      show(type === "deposit" ? "Deposit successful" : "Withdrawal successful", true);
+      await loadHistory();
+    });
+  });
+
+  get("transferForm").addEventListener("submit", event => {
+    event.preventDefault();
+    run(async () => {
+      const message = await call("/accounts/transfer?fromId=" + get("account").value + "&toId=" + get("toAccount").value
+          + "&amount=" + get("transferAmount").value, { method: "POST" });
+      get("transferAmount").value = "";
+      show(message, true);
+      await loadHistory();
+    });
+  });
+
+  get("createForm").addEventListener("submit", event => {
+    event.preventDefault();
+    run(async () => {
+      const account = await call("/accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ holderName: get("holderName").value, balance: get("opening").value })
+      });
+      event.target.reset();
+      await loadAccounts(account.id);
+      show("Account created with id " + account.id, true);
+    });
+  });
+
+  get("check").addEventListener("click", () => run(async () => {
+    const suspicious = await call("/accounts/" + get("account").value + "/suspicious");
+    const total = await loadHistory(suspicious);
+    if (total < 10) {
+      await loadHistory();
+      show("At least 10 transactions are needed. This account has " + total + ".", false);
+    } else if (suspicious.length === 0) {
+      show("No suspicious transactions found", true);
+    } else {
+      show(suspicious.length + " suspicious transaction(s) found. Please review.", false);
+    }
+  }));
+
+  run(loadAccounts);
+</script>
+</body>
+</html>
