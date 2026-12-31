@@ -1,7 +1,5 @@
 package com.aadvik.bankingsystem.controller;
 
-import com.aadvik.bankingsystem.entity.BankTransaction;
-
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -10,16 +8,20 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import com.aadvik.bankingsystem.entity.Account;
+import com.aadvik.bankingsystem.entity.BankTransaction;
 import com.aadvik.bankingsystem.service.AccountService;
+import com.aadvik.bankingsystem.service.AnomalyService;
 
 @RestController
 @RequestMapping("/accounts")
 public class AccountController {
 
     private final AccountService service;
+    private final AnomalyService anomalyService;
 
-    public AccountController(AccountService service) {
+    public AccountController(AccountService service, AnomalyService anomalyService) {
         this.service = service;
+        this.anomalyService = anomalyService;
     }
 
     @PostMapping
@@ -52,9 +54,14 @@ public class AccountController {
         service.transfer(fromId, toId, amount);
         return "Transfer successful";
     }
-    
+
     @GetMapping("/{id}/transactions")
     public List<BankTransaction> getHistory(@PathVariable Long id) {
         return service.getHistory(id);
+    }
+
+    @GetMapping("/{id}/suspicious")
+    public List<AnomalyService.SuspiciousTransaction> getSuspicious(@PathVariable Long id) {
+        return anomalyService.findSuspicious(id);
     }
 }
